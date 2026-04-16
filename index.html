@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ToF: Tempo de Propagação do Sinal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #020814;
+    --surface: #060f20;
+    --card: #0b1a30;
+    --border: #1a3050;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --accent3: #ff6b35;
+    --text: #e8f4ff;
+    --muted: #7a9abf;
+    --glow: rgba(0,212,255,0.18);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── BACKGROUND GRID ── */
+  body::before {
+    content:'';
+    position: fixed;
+    inset:0;
+    background-image:
+      linear-gradient(rgba(0,212,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.04) 1px, transparent 1px);
+    background-size: 50px 50px;
+    pointer-events: none;
+    z-index:0;
+  }
+
+  /* ── PARTICLE FIELD CANVAS ── */
+  #particle-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed;
+    top:0; left:0; right:0;
+    z-index: 100;
+    background: rgba(2,8,20,.85);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+
+  .nav-brand {
+    font-family: 'Space Mono', monospace;
+    font-size: .9rem;
+    color: var(--accent);
+    letter-spacing: .1em;
+    text-decoration: none;
+    display:flex;
+    align-items:center;
+    gap:.6rem;
+  }
+
+  .nav-brand .dot {
+    width:8px; height:8px;
+    border-radius:50%;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%,100%{ box-shadow:0 0 0 0 rgba(0,212,255,.5); }
+    50%{ box-shadow:0 0 0 8px rgba(0,212,255,0); }
+  }
+
+  .nav-links {
+    display:flex;
+    gap:.2rem;
+    list-style:none;
+    flex-wrap: wrap;
+  }
+
+  .nav-links button {
+    background:none;
+    border:none;
+    color: var(--muted);
+    font-family:'Inter', sans-serif;
+    font-size:.82rem;
+    font-weight:500;
+    letter-spacing:.04em;
+    padding:.45rem .85rem;
+    border-radius:6px;
+    cursor:pointer;
+    transition: all .2s;
+    text-transform: uppercase;
+  }
+
+  .nav-links button:hover,
+  .nav-links button.active {
+    color: var(--accent);
+    background: rgba(0,212,255,.08);
+  }
+
+  .nav-links button.active {
+    border-bottom: 2px solid var(--accent);
+  }
+
+  /* ── PAGE SYSTEM ── */
+  .page { display:none; padding-top:64px; min-height:100vh; position:relative; z-index:1; }
+  .page.active { display:block; }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: calc(100vh - 64px);
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:flex-start;
+    padding: 4rem 6rem;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .hero-radar {
+    position:absolute;
+    right: -80px; top:50%;
+    transform: translateY(-50%);
+    width:600px; height:600px;
+    opacity:.15;
+  }
+
+  .hero-radar circle {
+    fill:none;
+    stroke: var(--accent);
+    stroke-width:1;
+    animation: radar-expand 3s ease-out infinite;
+  }
+
+  .hero-radar circle:nth-child(1){ animation-delay:0s; }
+  .hero-radar circle:nth-child(2){ animation-delay:.6s; }
+  .hero-radar circle:nth-child(3){ animation-delay:1.2s; }
+  .hero-radar circle:nth-child(4){ animation-delay:1.8s; }
+  .hero-radar circle:nth-child(5){ animation-delay:2.4s; }
+
+  @keyframes radar-expand {
+    0%{ opacity:.8; stroke-width:2; }
+    100%{ opacity:0; stroke-width:.5; }
+  }
+
+  .hero-tag {
+    font-family:'Space Mono', monospace;
+    font-size:.75rem;
+    color: var(--accent2);
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    margin-bottom:1.5rem;
+    display:flex;
+    align-items:center;
+    gap:.8rem;
+  }
+
+  .hero-tag::before {
+    content:'';
+    width:40px; height:1px;
+    background: var(--accent2);
+  }
+
+  h1.hero-title {
+    font-family:'Syne', sans-serif;
+    font-size: clamp(2.5rem, 6vw, 5.5rem);
+    font-weight:800;
+    line-height:1.05;
+    max-width:700px;
+    margin-bottom:1.5rem;
+  }
+
+  h1.hero-title span {
+    color: var(--accent);
+    position:relative;
+  }
+
+  .hero-subtitle {
+    font-size:1.15rem;
+    color: var(--muted);
+    max-width:520px;
+    line-height:1.75;
+    margin-bottom:2.5rem;
+  }
+
+  .hero-cta {
+    display:flex; gap:1rem; flex-wrap:wrap;
+  }
+
+  .btn {
+    padding:.75rem 1.75rem;
+    border-radius:8px;
+    font-family:'Inter', sans-serif;
+    font-size:.88rem;
+    font-weight:500;
+    cursor:pointer;
+    transition: all .2s;
+    text-decoration:none;
+    display:inline-flex;
+    align-items:center;
+    gap:.5rem;
+    border:none;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .btn-primary:hover {
+    background:#fff;
+    transform:translateY(-2px);
+    box-shadow:0 0 30px var(--glow);
+  }
+
+  .btn-outline {
+    background:transparent;
+    color: var(--accent);
+    border:1px solid var(--accent);
+  }
+
+  .btn-outline:hover {
+    background: rgba(0,212,255,.08);
+    transform:translateY(-2px);
+  }
+
+  .hero-stats {
+    margin-top:4rem;
+    display:flex;
+    gap:3rem;
+    flex-wrap:wrap;
+  }
+
+  .stat {
+    display:flex; flex-direction:column;
+  }
+
+  .stat-value {
+    font-family:'Space Mono', monospace;
+    font-size:2rem;
+    color: var(--accent);
+    font-weight:700;
+  }
+
+  .stat-label {
+    font-size:.75rem;
+    color: var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.1em;
+    margin-top:.25rem;
+  }
+
+  /* ── SECTION ── */
+  .section {
+    padding: 5rem 6rem;
+    max-width:1100px;
+    margin:0 auto;
+  }
+
+  .section-header {
+    margin-bottom:3.5rem;
+  }
+
+  .section-tag {
+    font-family:'Space Mono', monospace;
+    font-size:.72rem;
+    color: var(--accent);
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    margin-bottom:.8rem;
+    display:flex;
+    align-items:center;
+    gap:.6rem;
+  }
+
+  .section-tag::before {
+    content:'//';
+    opacity:.5;
+  }
+
+  h2.section-title {
+    font-family:'Syne', sans-serif;
+    font-size:clamp(1.8rem, 3.5vw, 3rem);
+    font-weight:800;
+    line-height:1.2;
+  }
+
+  h2.section-title em {
+    font-style:normal;
+    color: var(--accent);
+  }
+
+  .section-lead {
+    margin-top:1.2rem;
+    font-size:1.05rem;
+    color: var(--muted);
+    line-height:1.8;
+    max-width:650px;
+  }
+
+  /* ── CARDS GRID ── */
+  .cards {
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap:1.5rem;
+  }
+
+  .card {
+    background: var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:2rem;
+    transition: all .3s;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .card::before {
+    content:'';
+    position:absolute;
+    top:0; left:0; right:0;
+    height:3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity:0;
+    transition:.3s;
+  }
+
+  .card:hover {
+    transform:translateY(-4px);
+    border-color: rgba(0,212,255,.4);
+    box-shadow:0 20px 60px rgba(0,0,0,.5), 0 0 40px var(--glow);
+  }
+
+  .card:hover::before { opacity:1; }
+
+  .card-icon {
+    width:48px; height:48px;
+    border-radius:12px;
+    background: rgba(0,212,255,.1);
+    border:1px solid rgba(0,212,255,.2);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:1.5rem;
+    margin-bottom:1.25rem;
+  }
+
+  .card h3 {
+    font-family:'Syne', sans-serif;
+    font-size:1.1rem;
+    font-weight:700;
+    margin-bottom:.7rem;
+    color: var(--text);
+  }
+
+  .card p {
+    font-size:.9rem;
+    color: var(--muted);
+    line-height:1.7;
+  }
+
+  /* ── HOW IT WORKS (TIMELINE) ── */
+  .timeline {
+    position:relative;
+    padding-left:2rem;
+  }
+
+  .timeline::before {
+    content:'';
+    position:absolute;
+    left:0; top:0; bottom:0;
+    width:2px;
+    background: linear-gradient(to bottom, var(--accent), transparent);
+  }
+
+  .timeline-step {
+    position:relative;
+    padding:0 0 3rem 2.5rem;
+  }
+
+  .timeline-step::before {
+    content:'';
+    position:absolute;
+    left:-7px; top:4px;
+    width:16px; height:16px;
+    border-radius:50%;
+    background: var(--accent);
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  .step-num {
+    font-family:'Space Mono', monospace;
+    font-size:.7rem;
+    color: var(--accent);
+    letter-spacing:.15em;
+    margin-bottom:.5rem;
+  }
+
+  .timeline-step h3 {
+    font-family:'Syne', sans-serif;
+    font-size:1.2rem;
+    font-weight:700;
+    margin-bottom:.6rem;
+  }
+
+  .timeline-step p {
+    font-size:.93rem;
+    color: var(--muted);
+    line-height:1.75;
+    max-width:600px;
+  }
+
+  /* ── FORMULA BOX ── */
+  .formula-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 2rem 2.5rem;
+    margin: 2.5rem 0;
+    font-family: 'Space Mono', monospace;
+    font-size: 1.1rem;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .formula-box .formula-label {
+    font-size:.7rem;
+    text-transform:uppercase;
+    letter-spacing:.15em;
+    color: var(--muted);
+    font-family:'Inter', sans-serif;
+    white-space:nowrap;
+  }
+
+  .formula-big {
+    font-size:1.6rem;
+    font-weight:700;
+  }
+
+  /* ── APP GRID ── */
+  .app-grid {
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap:1rem;
+  }
+
+  .app-item {
+    background: var(--card);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:1.5rem;
+    transition:.3s;
+    cursor:default;
+  }
+
+  .app-item:hover {
+    border-color: var(--accent2);
+    box-shadow: 0 0 30px rgba(0,255,136,.1);
+  }
+
+  .app-item .app-icon { font-size:2rem; margin-bottom:.8rem; }
+  .app-item h4 {
+    font-family:'Syne', sans-serif;
+    font-weight:700;
+    font-size:.95rem;
+    margin-bottom:.4rem;
+  }
+  .app-item p { font-size:.82rem; color: var(--muted); line-height:1.6; }
+
+  /* ── PRO/CON TABLE ── */
+  .procon {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:2rem;
+    margin-top:2rem;
+  }
+
+  @media(max-width:640px){ .procon{ grid-template-columns:1fr; } }
+
+  .procon-col h3 {
+    font-family:'Syne', sans-serif;
+    font-size:1.1rem;
+    font-weight:700;
+    margin-bottom:1.2rem;
+    padding-bottom:.6rem;
+    border-bottom:2px solid;
+  }
+
+  .procon-col.pros h3 { color: var(--accent2); border-color: var(--accent2); }
+  .procon-col.cons h3 { color: var(--accent3); border-color: var(--accent3); }
+
+  .procon-list { list-style:none; display:flex; flex-direction:column; gap:.8rem; }
+
+  .procon-list li {
+    display:flex; align-items:flex-start; gap:.75rem;
+    font-size:.9rem; color: var(--muted); line-height:1.6;
+  }
+
+  .procon-list li::before {
+    font-size:1rem; flex-shrink:0; margin-top:.05rem;
+  }
+
+  .pros .procon-list li::before { content:'✓'; color: var(--accent2); }
+  .cons .procon-list li::before { content:'✗'; color: var(--accent3); }
+
+  /* ── TYPES COMPARISON ── */
+  .type-tabs {
+    display:flex; gap:.5rem; margin-bottom:2rem; flex-wrap:wrap;
+  }
+
+  .tab-btn {
+    padding:.5rem 1.2rem;
+    border-radius:99px;
+    border:1px solid var(--border);
+    background:transparent;
+    color: var(--muted);
+    font-family:'Inter', sans-serif;
+    font-size:.83rem;
+    cursor:pointer;
+    transition:.2s;
+  }
+
+  .tab-btn:hover, .tab-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,212,255,.07);
+  }
+
+  .tab-content { display:none; }
+  .tab-content.active { display:block; animation: fadeIn .3s ease; }
+
+  @keyframes fadeIn { from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:translateY(0); } }
+
+  /* ── BIBLIOGRAPHY ── */
+  .bib-list { display:flex; flex-direction:column; gap:1.2rem; }
+
+  .bib-item {
+    background: var(--card);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:1.5rem;
+    display:flex;
+    gap:1.2rem;
+    align-items:flex-start;
+    transition:.3s;
+  }
+
+  .bib-item:hover { border-color: rgba(0,212,255,.3); }
+
+  .bib-num {
+    font-family:'Space Mono', monospace;
+    font-size:.8rem;
+    color: var(--accent);
+    min-width:2rem;
+    padding-top:.15rem;
+  }
+
+  .bib-content { flex:1; }
+
+  .bib-title {
+    font-family:'Syne', sans-serif;
+    font-weight:600;
+    font-size:.95rem;
+    margin-bottom:.35rem;
+  }
+
+  .bib-meta {
+    font-size:.82rem;
+    color: var(--muted);
+    line-height:1.6;
+  }
+
+  .bib-url {
+    display:inline-block;
+    margin-top:.4rem;
+    font-family:'Space Mono', monospace;
+    font-size:.73rem;
+    color: var(--accent);
+    word-break:break-all;
+  }
+
+  /* ── INFO BOX ── */
+  .info-box {
+    background: rgba(0,212,255,.05);
+    border:1px solid rgba(0,212,255,.2);
+    border-radius:12px;
+    padding:1.5rem 2rem;
+    margin:2rem 0;
+    font-size:.92rem;
+    color: var(--muted);
+    line-height:1.75;
+  }
+
+  .info-box strong { color: var(--accent); }
+
+  /* ── DIAGRAM ── */
+  .diagram-container {
+    background: var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:2rem;
+    margin:2rem 0;
+    overflow-x:auto;
+  }
+
+  /* ── TWO COL ── */
+  .two-col {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:3rem;
+    align-items:start;
+  }
+
+  @media(max-width:768px){
+    .two-col{ grid-template-columns:1fr; }
+    .hero { padding:3rem 1.5rem; }
+    .section { padding:3rem 1.5rem; }
+    nav { padding:0 1rem; }
+    .nav-links button { font-size:.7rem; padding:.4rem .6rem; }
+    .procon { grid-template-columns:1fr; }
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    background: var(--surface);
+    border-top:1px solid var(--border);
+    padding:2rem 6rem;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:1rem;
+    position:relative; z-index:1;
+  }
+
+  footer p { font-size:.8rem; color: var(--muted); }
+  footer span { font-family:'Space Mono', monospace; font-size:.75rem; color: var(--accent); }
+
+  /* ── SENSOR DIAGRAM ANIMATION ── */
+  .sensor-anim {
+    display:flex;
+    align-items:center;
+    gap:0;
+    position:relative;
+    height:100px;
+    background: rgba(0,0,0,.3);
+    border-radius:12px;
+    overflow:hidden;
+    padding:0 2rem;
+    border:1px solid var(--border);
+  }
+
+  .sensor-src {
+    width:40px; height:60px;
+    background: var(--accent);
+    border-radius:6px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:.65rem;
+    color:#000;
+    font-weight:700;
+    text-align:center;
+    line-height:1.2;
+    flex-shrink:0;
+    font-family:'Space Mono', monospace;
+  }
+
+  .wave-track {
+    flex:1;
+    position:relative;
+    height:4px;
+    overflow:visible;
+  }
+
+  .wave-dot {
+    position:absolute;
+    top:-4px;
+    width:10px; height:10px;
+    border-radius:50%;
+    background: var(--accent);
+    box-shadow:0 0 10px var(--accent);
+    animation: travel 2.2s ease-in-out infinite;
+  }
+
+  .wave-dot.ret {
+    background: var(--accent2);
+    box-shadow:0 0 10px var(--accent2);
+    animation: travel-back 2.2s ease-in-out infinite;
+    animation-delay: 1.1s;
+  }
+
+  @keyframes travel {
+    0%  { left:0%; opacity:1; }
+    50% { left:100%; opacity:1; }
+    51%,100%{ opacity:0; left:100%; }
+  }
+
+  @keyframes travel-back {
+    0%,50%{ left:100%; opacity:0; }
+    51%  { opacity:1; left:100%; }
+    100% { left:0%; opacity:1; }
+  }
+
+  .sensor-obj {
+    width:40px; height:50px;
+    background: var(--accent3);
+    border-radius:6px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:.65rem;
+    color:#fff;
+    font-weight:700;
+    text-align:center;
+    font-family:'Space Mono', monospace;
+    flex-shrink:0;
+  }
+
+  .sensor-label {
+    position:absolute;
+    bottom:8px;
+    left:50%;
+    transform:translateX(-50%);
+    font-family:'Space Mono', monospace;
+    font-size:.65rem;
+    color: var(--muted);
+    white-space:nowrap;
+  }
+
+  /* PAGE TRANSITION */
+  .page.active {
+    animation: pageIn .35s ease;
+  }
+
+  @keyframes pageIn {
+    from{ opacity:0; transform:translateY(12px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── PARTICLE FIELD ── -->
+<canvas id="particle-canvas"></canvas>
+
+<!-- ── NAV ── -->
+<nav>
+  <a class="nav-brand" href="#" onclick="showPage('home')">
+    <span class="dot"></span>
+    ToF&nbsp;Systems
+  </a>
+  <ul class="nav-links">
+    <li><button onclick="showPage('home')" id="nav-home" class="active">Início</button></li>
+    <li><button onclick="showPage('what')" id="nav-what">O que é?</button></li>
+    <li><button onclick="showPage('how')" id="nav-how">Como Funciona</button></li>
+    <li><button onclick="showPage('types')" id="nav-types">Tipos</button></li>
+    <li><button onclick="showPage('apps')" id="nav-apps">Aplicações</button></li>
+    <li><button onclick="showPage('procon')" id="nav-procon">Vantagens</button></li>
+    <li><button onclick="showPage('bib')" id="nav-bib">Bibliografia</button></li>
+  </ul>
+</nav>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 1 — INÍCIO / HOME
+════════════════════════════════════════════ -->
+<div class="page active" id="page-home">
+  <div class="hero">
+    <svg class="hero-radar" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="300" cy="300" r="80"/>
+      <circle cx="300" cy="300" r="150"/>
+      <circle cx="300" cy="300" r="220"/>
+      <circle cx="300" cy="300" r="290"/>
+      <circle cx="300" cy="300" r="360"/>
+      <line x1="300" y1="0" x2="300" y2="600" stroke="rgba(0,212,255,.3)" stroke-width="1"/>
+      <line x1="0" y1="300" x2="600" y2="300" stroke="rgba(0,212,255,.3)" stroke-width="1"/>
+    </svg>
+
+    <div class="hero-tag">Tecnologia de Sensores</div>
+    <h1 class="hero-title">
+      Sistemas<br>
+      <span>Time of Flight</span>
+    </h1>
+    <p class="hero-subtitle">
+      O tempo de propagação do sinal, ou ToF (Time of Flight), é uma das tecnologias de medição mais precisas e versáteis da era moderna, presente desde câmaras de smartphones até sistemas de navegação autónoma.
+    </p>
+    <div class="hero-cta">
+      <button class="btn btn-primary" onclick="showPage('what')">Explorar ›</button>
+      <button class="btn btn-outline" onclick="showPage('apps')">Ver Aplicações</button>
+    </div>
+    <div class="hero-stats">
+      <div class="stat">
+        <span class="stat-value">≈ 3×10⁸</span>
+        <span class="stat-label">m/s · Velocidade da Luz</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">± 1 mm</span>
+        <span class="stat-label">Precisão típica</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">100+</span>
+        <span class="stat-label">Aplicações industriais</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="cards">
+      <div class="card" onclick="showPage('what')" style="cursor:pointer">
+        <div class="card-icon">🔬</div>
+        <h3>O que é o ToF?</h3>
+        <p>Princípio físico e definição da tecnologia de tempo de voo, fundamentos e história.</p>
+      </div>
+      <div class="card" onclick="showPage('how')" style="cursor:pointer">
+        <div class="card-icon">⚙️</div>
+        <h3>Como Funciona</h3>
+        <p>Emissão, propagação, reflexão e receção do sinal: o ciclo completo de medição.</p>
+      </div>
+      <div class="card" onclick="showPage('types')" style="cursor:pointer">
+        <div class="card-icon">📡</div>
+        <h3>Tipos de Sistemas</h3>
+        <p>Laser, ultrassónico, radar, infravermelho: comparação das principais variantes.</p>
+      </div>
+      <div class="card" onclick="showPage('apps')" style="cursor:pointer">
+        <div class="card-icon">🚗</div>
+        <h3>Aplicações</h3>
+        <p>Automóvel, medicina, robótica, smartphones, LiDAR e muito mais.</p>
+      </div>
+      <div class="card" onclick="showPage('procon')" style="cursor:pointer">
+        <div class="card-icon">⚖️</div>
+        <h3>Vantagens e Limitações</h3>
+        <p>Análise comparativa das capacidades e restrições dos sensores ToF.</p>
+      </div>
+      <div class="card" onclick="showPage('bib')" style="cursor:pointer">
+        <div class="card-icon">📚</div>
+        <h3>Bibliografia</h3>
+        <p>Fontes e referências utilizadas na elaboração deste projeto.</p>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p>
+    <span>ToF_Systems © 2026</span>
+  </footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 2 — O QUE É?
+════════════════════════════════════════════ -->
+<div class="page" id="page-what">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Conceito Fundamental</div>
+      <h2 class="section-title">O que é o <em>Time of Flight</em>?</h2>
+      <p class="section-lead">
+        O <strong style="color:var(--text)">Tempo de Propagação do Sinal</strong> (Time of Flight, ToF) é um método de medição que determina a distância ou velocidade de um objeto com base no tempo que um sinal demora a percorrer um determinado trajeto.
+      </p>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem;font-size:1.2rem;">Definição</h3>
+        <p style="color:var(--muted);line-height:1.8;margin-bottom:1.2rem;">
+          O ToF mede o intervalo de tempo (<strong style="color:var(--text)">Δt</strong>) entre a emissão de um sinal (luz, som ou rádio) e a sua deteção após reflexão num objeto. Multiplicando esse tempo pela velocidade de propagação do sinal e dividindo por dois (ida e volta), obtém-se a distância ao objeto.
+        </p>
+        <p style="color:var(--muted);line-height:1.8;">
+          O conceito remonta às primeiras medições astronómicas da velocidade da luz, mas a sua aplicação tecnológica massificou-se a partir dos anos 1990 com o desenvolvimento de sensores semicondutores precisos e acessíveis.
+        </p>
+
+        <div class="formula-box">
+          <span class="formula-label">Fórmula base</span>
+          <span class="formula-big">d = (v × Δt) / 2</span>
+        </div>
+
+        <div class="info-box">
+          <strong>Onde:</strong> <br>
+          <strong>d</strong> = distância ao objeto (metros)<br>
+          <strong>v</strong> = velocidade de propagação do sinal (m/s)<br>
+          <strong>Δt</strong> = tempo de voo medido (segundos)
+        </div>
+      </div>
+
+      <div>
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem;font-size:1.2rem;">Breve História</h3>
+        <div class="timeline" style="padding-left:1.5rem">
+          <div class="timeline-step">
+            <div class="step-num">// 1849</div>
+            <h3>Fizeau mede a velocidade da luz</h3>
+            <p>Hippolyte Fizeau utiliza uma roda dentada para medir a velocidade da luz usando o princípio de tempo de propagação, precursor direto do ToF moderno.</p>
+          </div>
+          <div class="timeline-step">
+            <div class="step-num">// 1940s</div>
+            <h3>RADAR e SONAR militares</h3>
+            <p>A Segunda Guerra Mundial acelera o desenvolvimento de sistemas ToF baseados em rádio e som para deteção de aviões e submarinos.</p>
+          </div>
+          <div class="timeline-step">
+            <div class="step-num">// 1960s</div>
+            <h3>Laser ToF (LIDAR)</h3>
+            <p>Com a invenção do laser, surgem os primeiros telêmetros de alta precisão baseados em ToF ótico, usados em topografia e cartografia.</p>
+          </div>
+          <div class="timeline-step">
+            <div class="step-num">// 2000s</div>
+            <h3>Câmaras ToF de estado sólido</h3>
+            <p>Mesa Imaging e PMD Technologies lançam os primeiros sensores de imagem ToF integrados em chip, tornando a tecnologia acessível a aplicações de consumo.</p>
+          </div>
+          <div class="timeline-step" style="padding-bottom:0">
+            <div class="step-num">// Hoje</div>
+            <h3>Smartphones, carros, robótica</h3>
+            <p>O ToF está presente em Face ID da Apple, LiDAR do iPad Pro, sistemas ADAS, drones e assistentes robóticos industriais.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 3 — COMO FUNCIONA
+════════════════════════════════════════════ -->
+<div class="page" id="page-how">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Funcionamento</div>
+      <h2 class="section-title">Como <em>funciona</em> um sistema ToF?</h2>
+      <p class="section-lead">
+        Um sistema ToF segue sempre o mesmo ciclo fundamental: emitir um sinal, aguardar o seu retorno e calcular a distância a partir do tempo de voo registado.
+      </p>
+    </div>
+
+    <!-- ANIMATION -->
+    <div class="diagram-container">
+      <p style="font-size:.75rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:1rem;text-transform:uppercase;letter-spacing:.1em">// Diagrama de propagação do sinal</p>
+      <div class="sensor-anim">
+        <div class="sensor-src">EMISSOR<br>/ REC.</div>
+        <div class="wave-track">
+          <div class="wave-dot"></div>
+          <div class="wave-dot ret"></div>
+          <div class="sensor-label">Δt = tempo de voo</div>
+        </div>
+        <div class="sensor-obj">OBJ.</div>
+      </div>
+      <div style="display:flex;gap:2rem;margin-top:1rem;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--muted)">
+          <span style="width:12px;height:12px;border-radius:50%;background:var(--accent);display:inline-block"></span>
+          Sinal emitido
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--muted)">
+          <span style="width:12px;height:12px;border-radius:50%;background:var(--accent2);display:inline-block"></span>
+          Sinal refletido
+        </div>
+      </div>
+    </div>
+
+    <div class="timeline">
+      <div class="timeline-step">
+        <div class="step-num">// PASSO 01</div>
+        <h3>Emissão do Sinal</h3>
+        <p>O emissor (laser, LED infravermelho, transdutor ultrassónico ou antena de rádio) envia um pulso ou onda modulada em direção ao objeto-alvo. O instante de emissão é registado com precisão pelo relógio interno do sistema.</p>
+      </div>
+      <div class="timeline-step">
+        <div class="step-num">// PASSO 02</div>
+        <h3>Propagação e Reflexão</h3>
+        <p>O sinal viaja pelo meio (ar, vácuo, água) à velocidade característica do tipo de onda usada. Ao atingir uma superfície, parte da energia é refletida de volta para o sensor recetor.</p>
+      </div>
+      <div class="timeline-step">
+        <div class="step-num">// PASSO 03</div>
+        <h3>Receção e Medição do Tempo</h3>
+        <p>O recetor capta o sinal refletido e o sistema regista o instante de chegada. A diferença entre os tempos de emissão e receção dá o tempo de voo (Δt).</p>
+      </div>
+      <div class="timeline-step">
+        <div class="step-num">// PASSO 04</div>
+        <h3>Cálculo da Distância</h3>
+        <p>Aplicando a fórmula <strong style="color:var(--accent); font-family:'Space Mono',monospace">d = (v × Δt) / 2</strong>, o sistema calcula a distância. O fator ½ compensa a viagem de ida e volta do sinal.</p>
+      </div>
+      <div class="timeline-step" style="padding-bottom:0">
+        <div class="step-num">// PASSO 05</div>
+        <h3>Processamento e Saída</h3>
+        <p>Um microcontrolador ou processador de sinal digital (DSP) processa os dados brutos, aplica correções de temperatura e calibração, e gera a saída final: um valor de distância, uma nuvem de pontos 3D ou um mapa de profundidade.</p>
+      </div>
+    </div>
+
+    <div class="info-box" style="margin-top:2.5rem">
+      <strong>Dois métodos de medição principais:</strong><br><br>
+      <strong>• Pulsado (pTOF):</strong> Emite pulsos discretos muito curtos e mede o tempo até ao eco. Simples, boa alcance, mais sensível ao ruído.<br><br>
+      <strong>• Onda contínua modulada (CW-ToF / iToF):</strong> Emite luz continuamente com intensidade modulada em frequência. Compara a diferença de fase entre o sinal emitido e o recebido para calcular a distância. Mais preciso em curta distância, usado em câmaras de profundidade de smartphones.
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 4 — TIPOS
+════════════════════════════════════════════ -->
+<div class="page" id="page-types">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Classificação</div>
+      <h2 class="section-title">Tipos de <em>Sistemas ToF</em></h2>
+      <p class="section-lead">
+        Existem várias categorias de sistemas ToF, diferenciadas pelo tipo de sinal utilizado. Cada uma tem características, alcances e aplicações distintas.
+      </p>
+    </div>
+
+    <div class="type-tabs">
+      <button class="tab-btn active" onclick="openTab(this,'laser')">🔴 Laser / LiDAR</button>
+      <button class="tab-btn" onclick="openTab(this,'ir')">🔆 Infravermelho</button>
+      <button class="tab-btn" onclick="openTab(this,'us')">🔊 Ultrassónico</button>
+      <button class="tab-btn" onclick="openTab(this,'radar')">📡 RADAR</button>
+    </div>
+
+    <div class="tab-content active" id="tab-laser">
+      <div class="two-col">
+        <div>
+          <div class="card-icon" style="margin-bottom:1.2rem">🔴</div>
+          <h3 style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;margin-bottom:1rem">Laser / LiDAR</h3>
+          <p style="color:var(--muted);line-height:1.8;margin-bottom:1rem">
+            O <strong style="color:var(--text)">LiDAR</strong> (Light Detection and Ranging) utiliza pulsos de luz laser, normalmente na gama do infravermelho próximo (905 nm ou 1550 nm), para medir distâncias com extrema precisão. Scanners rotativos ou arrays de emissores podem varrer o ambiente a 360°, gerando <strong style="color:var(--text)">nuvens de pontos 3D</strong> densas em tempo real.
+          </p>
+          <p style="color:var(--muted);line-height:1.8;">
+            É a tecnologia dominante em veículos autónomos, drones de mapeamento e robótica móvel. Sensores de estado sólido (sem partes móveis) como o LiDAR SPAD do iPhone 12 Pro popularizaram a tecnologia em dispositivos de consumo.
+          </p>
+        </div>
+        <div>
+          <div class="info-box">
+            <strong>Alcance típico:</strong> 1 cm - 300 m<br>
+            <strong>Precisão:</strong> ± 1-5 mm<br>
+            <strong>Velocidade:</strong> Velocidade da luz (≈ 3×10⁸ m/s)<br>
+            <strong>Frequência:</strong> Infravermelha / visível<br>
+            <strong>Vantagens:</strong> Alta precisão, alta resolução 3D<br>
+            <strong>Desvantagens:</strong> Custo elevado, afetado por chuva/névoa
+          </div>
+          <div class="info-box" style="margin-top:1rem">
+            <strong>Exemplos de produtos:</strong><br>
+            Velodyne VLS-128, Luminar Iris, Apple LiDAR Scanner (iPhone 12 Pro+), Leica BLK360, Hesai Pandar128
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-ir">
+      <div class="two-col">
+        <div>
+          <div class="card-icon" style="margin-bottom:1.2rem">🔆</div>
+          <h3 style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;margin-bottom:1rem">Infravermelho (iToF)</h3>
+          <p style="color:var(--muted);line-height:1.8;margin-bottom:1rem">
+            Os sensores <strong style="color:var(--text)">iToF</strong> (indirect ToF) utilizam LEDs infravermelhos com luz modulada em frequência (tipicamente 20-100 MHz). A câmara deteta a diferença de fase entre o sinal emitido e o refletido para calcular a distância de cada pixel, gerando um <strong style="color:var(--text)">mapa de profundidade completo</strong> numa única captura.
+          </p>
+          <p style="color:var(--muted);line-height:1.8;">
+            São compactos, de baixo custo e integram-se facilmente em smartphones e tablets. O Face ID da Apple e o reconhecimento facial do Android usam esta tecnologia para mapear rostos em 3D.
+          </p>
+        </div>
+        <div>
+          <div class="info-box">
+            <strong>Alcance típico:</strong> 0,1 - 10 m<br>
+            <strong>Precisão:</strong> ± 1-20 mm<br>
+            <strong>Velocidade:</strong> Velocidade da luz<br>
+            <strong>Resolução:</strong> 320×240 a 640×480 px<br>
+            <strong>Vantagens:</strong> Compacto, económico, mapa completo<br>
+            <strong>Desvantagens:</strong> Alcance limitado, sensível à luz solar
+          </div>
+          <div class="info-box" style="margin-top:1rem">
+            <strong>Exemplos de produtos:</strong><br>
+            Samsung Galaxy ToF Sensor, Sony IMX556, STMicroelectronics VL53L5CX, Microsoft Azure Kinect
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-us">
+      <div class="two-col">
+        <div>
+          <div class="card-icon" style="margin-bottom:1.2rem">🔊</div>
+          <h3 style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;margin-bottom:1rem">Ultrassónico</h3>
+          <p style="color:var(--muted);line-height:1.8;margin-bottom:1rem">
+            Os sensores ultrassónicos emitem pulsos de som com frequência acima do limiar auditivo humano (tipicamente 20 kHz - 400 kHz). O tempo que demora a receber o eco determina a distância. São robustos, imunes à cor e transparência dos objetos, e funcionam em ambientes com poeira e fumo.
+          </p>
+          <p style="color:var(--muted);line-height:1.8;">
+            Amplamente usados em sensores de estacionamento de automóveis, medição de nível de líquidos em tanques industriais, deteção de obstáculos em robôs e sistemas de automação industrial.
+          </p>
+        </div>
+        <div>
+          <div class="info-box">
+            <strong>Alcance típico:</strong> 2 cm - 10 m<br>
+            <strong>Precisão:</strong> ± 3-10 mm<br>
+            <strong>Velocidade do sinal:</strong> ≈ 343 m/s (no ar)<br>
+            <strong>Temperatura:</strong> Afeta a velocidade do som<br>
+            <strong>Vantagens:</strong> Baixo custo, funciona com todos os materiais<br>
+            <strong>Desvantagens:</strong> Lento, ângulo de deteção largo (cone)
+          </div>
+          <div class="info-box" style="margin-top:1rem">
+            <strong>Exemplos de produtos:</strong><br>
+            HC-SR04, MaxSonar EZ1, Bosch ParkPilot, sensores de nível Sick AG
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-radar">
+      <div class="two-col">
+        <div>
+          <div class="card-icon" style="margin-bottom:1.2rem">📡</div>
+          <h3 style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;margin-bottom:1rem">RADAR (Rádio ToF)</h3>
+          <p style="color:var(--muted);line-height:1.8;margin-bottom:1rem">
+            O <strong style="color:var(--text)">RADAR</strong> (Radio Detection And Ranging) usa ondas de rádio (tipicamente 24 GHz, 77 GHz ou 79 GHz nos sistemas automóvel modernos) para detetar objetos. Penetra chuva, neve e poeira melhor que os sistemas óticos, com excelente desempenho em todas as condições meteorológicas.
+          </p>
+          <p style="color:var(--muted);line-height:1.8;">
+            O radar FMCW (Frequency Modulated Continuous Wave) é o padrão em ADAS automóvel, capaz de medir simultaneamente distância e velocidade radial (efeito Doppler).
+          </p>
+        </div>
+        <div>
+          <div class="info-box">
+            <strong>Alcance típico:</strong> 0,1 - 250 m<br>
+            <strong>Precisão:</strong> ± 5-50 cm<br>
+            <strong>Velocidade:</strong> Velocidade da luz<br>
+            <strong>Frequência:</strong> 24 GHz / 77-79 GHz<br>
+            <strong>Vantagens:</strong> Todas as condições meteorológicas<br>
+            <strong>Desvantagens:</strong> Baixa resolução angular
+          </div>
+          <div class="info-box" style="margin-top:1rem">
+            <strong>Exemplos de produtos:</strong><br>
+            Bosch SRR (Short Range Radar), Continental ARS540, Texas Instruments IWR1843, sistemas de radar aeronáutico
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 5 — APLICAÇÕES
+════════════════════════════════════════════ -->
+<div class="page" id="page-apps">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Usos no Mundo Real</div>
+      <h2 class="section-title"><em>Aplicações</em> dos Sistemas ToF</h2>
+      <p class="section-lead">
+        A tecnologia ToF está presente em dezenas de setores, do telemóvel que tens no bolso aos carros autónomos que circulam nas estradas.
+      </p>
+    </div>
+
+    <div class="app-grid">
+      <div class="app-item">
+        <div class="app-icon">🚗</div>
+        <h4>Automóvel (ADAS)</h4>
+        <p>Sensores de estacionamento, deteção de pedestres, cruise control adaptativo, travagem de emergência autónoma e condução autónoma (LiDAR).</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">📱</div>
+        <h4>Smartphones</h4>
+        <p>Face ID (Apple), desbloqueio facial 3D, foco automático de câmara preciso, realidade aumentada e medições de distância nativas.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🏥</div>
+        <h4>Medicina</h4>
+        <p>Tomografia por emissão de positrões (PET), medição do fluxo sanguíneo, monitorização sem contacto de batimentos cardíacos e respiração.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🤖</div>
+        <h4>Robótica</h4>
+        <p>Navegação autónoma de robôs industriais e domésticos (Roomba), mapeamento SLAM, desvio de obstáculos em tempo real.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">✈️</div>
+        <h4>Drones e UAV</h4>
+        <p>Voo autónomo seguro, mapeamento topográfico, inspeção de infraestruturas, entrega de encomendas em zonas urbanas.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🏗️</div>
+        <h4>Construção e Topografia</h4>
+        <p>Estações totais laser, scanners 3D de edifícios (BIM), medidores de distância profissionais, modelação de interiores.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🎮</div>
+        <h4>Gaming e Entretenimento</h4>
+        <p>Microsoft Kinect, câmaras de captura de movimento, jogos de realidade virtual imersiva com deteção de gestos em 3D.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🌍</div>
+        <h4>Ambiente e Ciência</h4>
+        <p>Mapeamento florestal com drones LiDAR, medição de glaciares, cartografia submarina (sonar), deteção de avalanches.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🏭</div>
+        <h4>Indústria e Logística</h4>
+        <p>Medição de nível em silos e tanques, controlo de qualidade dimensional, sistemas de triagem automática de embalagens.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🚀</div>
+        <h4>Espaço e Astronomia</h4>
+        <p>Medição da distância Terra-Lua (lunar laser ranging), radar de amarração de naves espaciais, altimetria de sondas planetárias.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🏛️</div>
+        <h4>Património Cultural</h4>
+        <p>Digitalização 3D de monumentos e obras de arte, documentação arqueológica, restauro virtual de locais históricos.</p>
+      </div>
+      <div class="app-item">
+        <div class="app-icon">🔒</div>
+        <h4>Segurança e Vigilância</h4>
+        <p>Deteção de intrusões perimetral, câmaras de segurança com mapa de profundidade, análise de multidões sem reconhecimento facial.</p>
+      </div>
+    </div>
+
+    <div class="info-box" style="margin-top:2.5rem">
+      <strong>Sabia que?</strong> O LiDAR foi usado pela NASA na missão Apolo 15 (1971) para mapear a superfície lunar. Hoje, o mesmo princípio físico permite que o seu smartphone faça medições de interior com precisão milimétrica!
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 6 — VANTAGENS E DESVANTAGENS
+════════════════════════════════════════════ -->
+<div class="page" id="page-procon">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Análise Crítica</div>
+      <h2 class="section-title">Vantagens e <em>Limitações</em></h2>
+      <p class="section-lead">
+        Como qualquer tecnologia, os sistemas ToF apresentam pontos fortes notáveis mas também restrições importantes que determinam onde e como são aplicados.
+      </p>
+    </div>
+
+    <div class="procon">
+      <div class="procon-col pros">
+        <h3>✓ Vantagens</h3>
+        <ul class="procon-list">
+          <li>Alta precisão e resolução na medição de distâncias, com erros tipicamente inferiores a 5 mm em condições ideais.</li>
+          <li>Medição em tempo real: os sistemas modernos operam a dezenas ou centenas de frames por segundo, permitindo deteção de movimento rápida.</li>
+          <li>Independência da cor e textura do objeto detetado, ao contrário de câmaras RGB convencionais.</li>
+          <li>Capacidade de gerar mapas de profundidade tridimensionais completos, não apenas distâncias pontuais.</li>
+          <li>Funcionamento em ambientes com pouca ou nenhuma luz visível (sensores IR e radar).</li>
+          <li>Imunidade a interferências eletromagnéticas nos sistemas baseados em som ou luz.</li>
+          <li>Escalabilidade de alcance, desde milímetros (iToF de smartphone) até centenas de quilómetros (radar meteorológico).</li>
+          <li>Miniaturização crescente: chips ToF completos cabem numa área de poucos mm².</li>
+        </ul>
+      </div>
+      <div class="procon-col cons">
+        <h3>✗ Limitações</h3>
+        <ul class="procon-list">
+          <li>Interferência mútua: múltiplos sensores ToF na mesma área podem gerar leituras erradas entre si.</li>
+          <li>Sensibilidade a condições atmosféricas: chuva, névoa e fumo atenuam os sinais óticos e reduzem o alcance.</li>
+          <li>Reflexões em superfícies brilhantes ou espelhadas podem gerar erros de medição por reflexos múltiplos.</li>
+          <li>Objetos muito absorventes (superfícies negras, tecidos escuros) refletem pouca energia, reduzindo a fiabilidade.</li>
+          <li>Custo elevado para sistemas de alta performance (LiDAR automóvel de longa distância pode custar milhares de euros).</li>
+          <li>Consumo energético: LEDs e lasers pulsados de alta potência consomem energia considerável.</li>
+          <li>Efeito "multipath": o sinal pode refletir em múltiplas superfícies antes de regressar, introduzindo erros.</li>
+          <li>Problemas de privacidade em aplicações de vigilância com mapeamento 3D detalhado de pessoas.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div style="margin-top:3rem">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;font-size:1.2rem;margin-bottom:1.5rem">Comparação entre tecnologias ToF</h3>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:.85rem">
+          <thead>
+            <tr style="border-bottom:2px solid var(--border)">
+              <th style="padding:.75rem 1rem;text-align:left;color:var(--accent);font-family:'Space Mono',monospace;font-weight:400;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase">Tecnologia</th>
+              <th style="padding:.75rem 1rem;text-align:left;color:var(--accent);font-family:'Space Mono',monospace;font-weight:400;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase">Alcance</th>
+              <th style="padding:.75rem 1rem;text-align:left;color:var(--accent);font-family:'Space Mono',monospace;font-weight:400;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase">Precisão</th>
+              <th style="padding:.75rem 1rem;text-align:left;color:var(--accent);font-family:'Space Mono',monospace;font-weight:400;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase">Custo</th>
+              <th style="padding:.75rem 1rem;text-align:left;color:var(--accent);font-family:'Space Mono',monospace;font-weight:400;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase">Condições Adversas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:.75rem 1rem;color:var(--text);font-weight:500">LiDAR Laser</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">1 cm - 300 m</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Muito Alta</td>
+              <td style="padding:.75rem 1rem;color:var(--accent3)">Alto</td>
+              <td style="padding:.75rem 1rem;color:var(--accent3)">Fraco</td>
+            </tr>
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:.75rem 1rem;color:var(--text);font-weight:500">iToF IR</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">10 cm - 10 m</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Alta</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Baixo</td>
+              <td style="padding:.75rem 1rem;color:var(--accent3)">Fraco</td>
+            </tr>
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:.75rem 1rem;color:var(--text);font-weight:500">Ultrassónico</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">2 cm - 10 m</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">Média</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Muito Baixo</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Bom</td>
+            </tr>
+            <tr>
+              <td style="padding:.75rem 1rem;color:var(--text);font-weight:500">RADAR</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">10 cm - 250 m</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">Média-Alta</td>
+              <td style="padding:.75rem 1rem;color:var(--muted)">Médio</td>
+              <td style="padding:.75rem 1rem;color:var(--accent2)">Excelente</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ════════════════════════════════════════════
+     PAGE 7 — BIBLIOGRAFIA
+════════════════════════════════════════════ -->
+<div class="page" id="page-bib">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-tag">Referências</div>
+      <h2 class="section-title"><em>Bibliografia</em></h2>
+      <p class="section-lead">
+        Fontes consultadas para a elaboração deste projeto, de acordo com as normas de respeito pelos direitos de autor e boas práticas na utilização de recursos digitais.
+      </p>
+    </div>
+
+    <div class="bib-list">
+
+      <div class="bib-item">
+        <div class="bib-num">[1]</div>
+        <div class="bib-content">
+          <div class="bib-title">Time-of-Flight Cameras: Principles, Methods and Applications</div>
+          <div class="bib-meta">Miles, R., Natale, D., & Christensen, P. (2013). <em>Springer Science & Business Media</em>. ISBN 978-1-4471-4658-2.</div>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[2]</div>
+        <div class="bib-content">
+          <div class="bib-title">LiDAR Technology: A Comprehensive Overview</div>
+          <div class="bib-meta">Molebny, V., McManamon, P., Steinvall, O., Kobayashi, T., & Chen, W. (2017). <em>Optical Engineering</em>, 56(3).</div>
+          <a class="bib-url" href="https://doi.org/10.1117/1.OE.56.3.031224" target="_blank">https://doi.org/10.1117/1.OE.56.3.031224</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[3]</div>
+        <div class="bib-content">
+          <div class="bib-title">Time-of-Flight and Structured Light Depth Cameras</div>
+          <div class="bib-meta">Zanuttigh, P., Marin, G., Dal Mutto, C., Dominio, F., Minto, L., & Cortelazzo, G. M. (2016). <em>Springer International Publishing</em>. ISBN 978-3-319-30973-6.</div>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[4]</div>
+        <div class="bib-content">
+          <div class="bib-title">STMicroelectronics: VL53L5CX Datasheet</div>
+          <div class="bib-meta">STMicroelectronics. (2021). <em>Multi-zone Time-of-Flight ranging sensor with wide field of view</em>. DocID033475.</div>
+          <a class="bib-url" href="https://www.st.com/resource/en/datasheet/vl53l5cx.pdf" target="_blank">https://www.st.com/resource/en/datasheet/vl53l5cx.pdf</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[5]</div>
+        <div class="bib-content">
+          <div class="bib-title">How iPhone Uses LiDAR Scanner</div>
+          <div class="bib-meta">Apple Inc. (2020-2024). <em>Apple Support Documentation</em>. Consultado em outubro de 2024.</div>
+          <a class="bib-url" href="https://support.apple.com/guide/iphone/lidar-scanner-iph8fb5c1ee3/ios" target="_blank">https://support.apple.com/guide/iphone/</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[6]</div>
+        <div class="bib-content">
+          <div class="bib-title">Radar Sensors for Automotive Applications</div>
+          <div class="bib-meta">Hasch, J., Topak, E., Schnabel, R., Zwick, T., Weigel, R., & Waldschmidt, C. (2012). <em>IEEE Transactions on Microwave Theory and Techniques</em>, 60(3), 845-860.</div>
+          <a class="bib-url" href="https://doi.org/10.1109/TMTT.2011.2178427" target="_blank">https://doi.org/10.1109/TMTT.2011.2178427</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[7]</div>
+        <div class="bib-content">
+          <div class="bib-title">NASA Lunar Laser Ranging Experiment</div>
+          <div class="bib-meta">Dickey, J. O., et al. (1994). Lunar Laser Ranging: A Continuing Legacy of the Apollo Program. <em>Science</em>, 265(5171), 482-490.</div>
+          <a class="bib-url" href="https://science.nasa.gov/lunar-laser-ranging" target="_blank">https://science.nasa.gov/lunar-laser-ranging</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[8]</div>
+        <div class="bib-content">
+          <div class="bib-title">Wikipedia: Time of Flight (Inglês)</div>
+          <div class="bib-meta">Wikipedia Contributors. (2024). <em>Time of flight</em>. Wikipedia, The Free Encyclopedia. Consultado em novembro de 2024.</div>
+          <a class="bib-url" href="https://en.wikipedia.org/wiki/Time_of_flight" target="_blank">https://en.wikipedia.org/wiki/Time_of_flight</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[9]</div>
+        <div class="bib-content">
+          <div class="bib-title">Velodyne LiDAR: Technology Overview</div>
+          <div class="bib-meta">Velodyne Lidar, Inc. (2023). <em>Puck™ User Manual and Technical Specifications</em>. Consultado em outubro de 2024.</div>
+          <a class="bib-url" href="https://velodynelidar.com/products/puck/" target="_blank">https://velodynelidar.com/products/puck/</a>
+        </div>
+      </div>
+
+      <div class="bib-item">
+        <div class="bib-num">[10]</div>
+        <div class="bib-content">
+          <div class="bib-title">INFOPÉDIA: Tempo de voo (ToF)</div>
+          <div class="bib-meta">Porto Editora. (2024). <em>Dicionários Porto Editora: Tecnologia</em>. Consultado em novembro de 2024.</div>
+          <a class="bib-url" href="https://www.infopedia.pt" target="_blank">https://www.infopedia.pt</a>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="info-box" style="margin-top:2rem">
+      <strong>Nota sobre Direitos de Autor:</strong> Todas as fontes foram consultadas para fins educativos. As imagens e conteúdos utilizados respeitam as licenças Creative Commons e os termos de uso das respetivas plataformas. Este trabalho foi elaborado de acordo com as normas de conduta e segurança na internet, não reproduzindo conteúdo protegido sem autorização.
+    </div>
+  </div>
+  <footer><p>Trabalho realizado por Tiago Feio e Sol Lopes Oliveira, Disciplina TIC 8ªA</p><span>ToF_Systems © 2026</span></footer>
+</div>
+
+
+<!-- ── JAVASCRIPT ── -->
+<script>
+  function showPage(id) {
+    // Hide all pages
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    // Show target
+    document.getElementById('page-' + id).classList.add('active');
+    // Update nav
+    document.querySelectorAll('.nav-links button').forEach(b => b.classList.remove('active'));
+    document.getElementById('nav-' + id).classList.add('active');
+    // Scroll top
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  function openTab(btn, id) {
+    // Deactivate all tabs
+    btn.closest('.section').querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.closest('.section').querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    // Activate chosen
+    btn.classList.add('active');
+    document.getElementById('tab-' + id).classList.add('active');
+  }
+
+  /* ── PARTICLE FIELD — constelação interactiva ── */
+  (function initParticleField(){
+    const canvas = document.getElementById('particle-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const COUNT = 220;
+    const CONNECT_DIST = 150;
+    const MOUSE_RADIUS = 220;
+
+    let W, H;
+    let particles = [];
+    let mouse = { x: -1000, y: -1000 };
+    let mouseStill = 0;
+    let lastMouse = { x: -1000, y: -1000 };
+    let dataFlows = [];
+    let raf;
+
+    function resize() {
+      W = canvas.width = window.innerWidth * 2;
+      H = canvas.height = window.innerHeight * 2;
+    }
+
+    function init() {
+      resize();
+      particles = [];
+      for (let i = 0; i < COUNT; i++) {
+        const isHub = Math.random() > 0.92;
+        const isFaint = !isHub && Math.random() > 0.5;
+        particles.push({
+          x: Math.random() * W, y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3,
+          size: isHub ? 3.5 : isFaint ? 1 : 1.5,
+          baseAlpha: isHub ? 0.6 : isFaint ? 0.08 : 0.2,
+        });
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+
+      if (Math.abs(mouse.x - lastMouse.x) < 2 && Math.abs(mouse.y - lastMouse.y) < 2) mouseStill++;
+      else mouseStill = 0;
+      lastMouse = { x: mouse.x, y: mouse.y };
+      const attractMode = mouseStill > 60;
+
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+        if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+
+        const dx = p.x - mouse.x, dy = p.y - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < MOUSE_RADIUS && dist > 0) {
+          const force = (1 - dist / MOUSE_RADIUS) * (attractMode ? 0.15 : 0.25);
+          if (attractMode) { p.vx -= dx / dist * force; p.vy -= dy / dist * force; }
+          else { p.vx += dx / dist * force; p.vy += dy / dist * force; }
+        }
+
+        p.vx *= 0.97; p.vy *= 0.97;
+        if (Math.abs(p.vx) < 0.08) p.vx += (Math.random() - 0.5) * 0.08;
+        if (Math.abs(p.vy) < 0.08) p.vy += (Math.random() - 0.5) * 0.08;
+      });
+
+      const connections = [];
+      for (let i = 0; i < COUNT; i++) {
+        for (let j = i + 1; j < COUNT; j++) {
+          const a = particles[i], b = particles[j];
+          const dx = a.x - b.x, dy = a.y - b.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < CONNECT_DIST) {
+            connections.push({ a, b });
+            const alpha = (1 - dist / CONNECT_DIST) * 0.12;
+            const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+            const mdist = Math.sqrt((mx - mouse.x) ** 2 + (my - mouse.y) ** 2);
+            if (mdist < MOUSE_RADIUS * 1.5) {
+              const glow = 1 - mdist / (MOUSE_RADIUS * 1.5);
+              ctx.strokeStyle = `rgba(0,212,255,${alpha + glow * 0.25})`;
+            } else {
+              ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+            }
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+      }
+
+      if (connections.length > 0 && Math.random() > 0.88) {
+        const c = connections[Math.floor(Math.random() * connections.length)];
+        dataFlows.push({ ax: c.a.x, ay: c.a.y, bx: c.b.x, by: c.b.y, t: 0, speed: 0.015 + Math.random() * 0.025 });
+      }
+
+      dataFlows = dataFlows.filter(f => {
+        f.t += f.speed;
+        if (f.t > 1) return false;
+        const x = f.ax + (f.bx - f.ax) * f.t;
+        const y = f.ay + (f.by - f.ay) * f.t;
+        const alpha = Math.sin(f.t * Math.PI);
+        ctx.fillStyle = `rgba(0,255,136,${alpha * 0.9})`;
+        ctx.shadowColor = "rgba(0,255,136,.7)"; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        return true;
+      });
+
+      particles.forEach(p => {
+        const mdx = p.x - mouse.x, mdy = p.y - mouse.y;
+        const mdist = Math.sqrt(mdx * mdx + mdy * mdy);
+        const nearMouse = mdist < MOUSE_RADIUS;
+
+        if (nearMouse) {
+          const intensity = 1 - mdist / MOUSE_RADIUS;
+          ctx.fillStyle = `rgba(0,212,255,${0.3 + intensity * 0.7})`;
+          ctx.shadowColor = "rgba(0,212,255,.5)"; ctx.shadowBlur = 10 * intensity;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 + intensity * 0.8), 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(255,255,255,${p.baseAlpha})`;
+          ctx.shadowBlur = 0;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+
+      ctx.shadowBlur = 0;
+
+      if (attractMode && mouse.x > 0) {
+        const pulse = Math.sin(mouseStill * 0.05) * 0.5 + 0.5;
+        ctx.strokeStyle = `rgba(0,212,255,${0.05 + pulse * 0.08})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(mouse.x, mouse.y, MOUSE_RADIUS * (0.3 + pulse * 0.1), 0, Math.PI * 2); ctx.stroke();
+      }
+
+      raf = requestAnimationFrame(draw);
+    }
+
+    function handleMove(e) {
+      const r = canvas.getBoundingClientRect();
+      const inside =
+        e.clientX >= r.left && e.clientX <= r.right &&
+        e.clientY >= r.top && e.clientY <= r.bottom;
+      if (inside) {
+        mouse = { x: (e.clientX - r.left) * 2, y: (e.clientY - r.top) * 2 };
+      } else {
+        mouse = { x: -1000, y: -1000 };
+        mouseStill = 0;
+      }
+    }
+
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("resize", resize);
+
+    init();
+    draw();
+  })();
+</script>
+</body>
+</html>
